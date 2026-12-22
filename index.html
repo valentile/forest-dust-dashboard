@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Forest Dust Monitor — ระบบติดตามคุณภาพอากาศ</title>
+  <title>Forest Dust Monitor — ระบบติดตามคุณภาพอากาศในป่า</title>
 
   <!-- Google Fonts: Noto Sans Thai & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -76,6 +76,24 @@
     .leaflet-container {
       background: #0b1120;
       font-family: 'Noto Sans Thai', 'Inter', sans-serif;
+    }
+    /* Leaflet Layer Control Dark Theme */
+    .leaflet-control-layers {
+      background: rgba(15, 23, 42, 0.92) !important;
+      color: #e2e8f0 !important;
+      border: 1px solid rgba(51, 65, 85, 0.9) !important;
+      border-radius: 12px !important;
+      box-shadow: 0 10px 20px rgba(0, 0, 0, 0.5) !important;
+      backdrop-filter: blur(8px);
+    }
+    .leaflet-control-layers-expanded {
+      padding: 8px 12px !important;
+      font-size: 12px;
+    }
+    /* Native dark color-scheme for date input */
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.8);
+      cursor: pointer;
     }
   </style>
 </head>
@@ -272,7 +290,7 @@
             </div>
           </div>
           <div class="mt-3 pt-2.5 border-t border-slate-800/70 flex items-center justify-between text-[11px]">
-            <span class="text-slate-400 truncate max-w-[110px]" id="kpi-max-node">จุดสูงสุด: --</span>
+            <span class="text-slate-400 truncate max-w-[120px]" id="kpi-max-node">จุดสูงสุด: --</span>
             <span id="kpi-pm25-badge" class="px-2 py-0.5 rounded-full font-medium border bg-emerald-500/15 text-emerald-300 border-emerald-500/30">--</span>
           </div>
         </div>
@@ -354,29 +372,59 @@
         </div>
       </section>
 
-      <!-- 2. Shared Node Filter Bar -->
-      <section class="rounded-2xl bg-slate-900/80 border border-slate-800/80 p-4 shadow-lg flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
-            <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+      <!-- 2. Shared Node Filter Bar + Date Filter Bar -->
+      <section class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <!-- Node Filter -->
+        <div class="xl:col-span-7 rounded-2xl bg-slate-900/80 border border-slate-800/80 p-4 shadow-lg flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+              <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h2 class="text-sm font-semibold text-white">ตัวกรองโหนดอัตโนมัติ</h2>
+              <p class="text-[11px] text-slate-400">ค้นพบ <span id="total-node-badge" class="font-mono text-emerald-300">0</span> โหนด — คลิกเพื่อเปิด/ปิดทุกกราฟและแผนที่</p>
+            </div>
           </div>
-          <div>
-            <h2 class="text-sm font-semibold text-white">ตัวกรองโหนดอัตโนมัติ (Shared Node Filter)</h2>
-            <p class="text-[11px] text-slate-400">ค้นพบโหนดอัตโนมัติจากชีต (<span id="total-node-badge" class="font-mono text-emerald-300">0</span> โหนด) — คลิกเพื่อเปิด/ปิดทุกกราฟและแผนที่พร้อมกัน</p>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div id="node-filter-chips" class="flex flex-wrap items-center gap-1.5">
+              <!-- Populated dynamically by JS -->
+            </div>
+            <button onclick="selectAllNodesFilter()" class="text-[11px] font-medium px-3 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+              ทั้งหมด
+            </button>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <div id="node-filter-chips" class="flex flex-wrap items-center gap-1.5">
-            <!-- Populated dynamically by JS -->
+        <!-- Date Filter for Daily Statistics -->
+        <div class="xl:col-span-5 rounded-2xl bg-slate-900/80 border border-slate-800/80 p-4 shadow-lg flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <i data-lucide="calendar-days" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h2 class="text-sm font-semibold text-white">ช่วงวันที่ (สถิติรายวัน)</h2>
+              <p class="text-[11px] text-slate-400">กำลังแสดง <span id="filtered-row-count" class="font-mono text-emerald-300">0</span> แถวข้อมูล</p>
+            </div>
           </div>
-          <button onclick="selectAllNodesFilter()" class="text-[11px] font-medium px-3 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
-            แสดงทั้งหมด
-          </button>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button data-date-mode="all" onclick="setDateFilter('all')" class="date-filter-btn text-[11px] font-medium px-2.5 py-1 rounded-lg border transition">ทั้งหมด</button>
+            <button data-date-mode="today" onclick="setDateFilter('today')" class="date-filter-btn text-[11px] font-medium px-2.5 py-1 rounded-lg border transition">วันนี้</button>
+            <button data-date-mode="yesterday" onclick="setDateFilter('yesterday')" class="date-filter-btn text-[11px] font-medium px-2.5 py-1 rounded-lg border transition">เมื่อวาน</button>
+            <button data-date-mode="7days" onclick="setDateFilter('7days')" class="date-filter-btn text-[11px] font-medium px-2.5 py-1 rounded-lg border transition">7 วันล่าสุด</button>
+            <input
+              id="custom-date-picker"
+              type="date"
+              onchange="setCustomDateFilter(this.value)"
+              class="text-[11px] font-mono px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 focus:outline-none focus:border-emerald-500/60"
+              title="เลือกวันที่ที่ต้องการ"
+            />
+          </div>
         </div>
       </section>
 
-      <!-- 3. Interactive GPS Map Section (Leaflet.js) -->
+      <!-- 3. Interactive GPS Map Section (Leaflet.js — 3 Free Layers, No API Key) -->
       <section id="map-section" class="rounded-2xl bg-slate-900/80 border border-slate-800/80 overflow-hidden shadow-lg">
         <div class="p-4 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2.5">
@@ -385,7 +433,7 @@
             </div>
             <div>
               <h2 class="text-sm sm:text-base font-semibold text-white">แผนที่ปักหมุดพิกัด GPS ทุกโหนด</h2>
-              <p class="text-[11px] text-slate-400">ศูนย์กลางเชียงใหม่ (18.7883, 98.9853) — ปักหมุดอัตโนมัติจากค่า Lat / Lng ล่าสุด</p>
+              <p class="text-[11px] text-slate-400">ศูนย์กลางเชียงใหม่ (18.7883, 98.9853) — กดปุ่มมุมขวาบนของแผนที่เพื่อสลับพื้นหลัง (โทนมืด / ถนน / ดาวเทียม)</p>
             </div>
           </div>
           <button onclick="fitMapBounds()" class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
@@ -409,7 +457,7 @@
         </div>
       </section>
 
-      <!-- 4. Five Separate Time-Series Line Charts -->
+      <!-- 4. Five Separate Time-Series Line Charts (Synchronized X-Axis & Locked Y-Axis) -->
       <section class="space-y-4">
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <!-- Chart 1: PM2.5 (Full Width on lg) -->
@@ -419,7 +467,7 @@
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
                 <h3 class="text-sm font-semibold text-white">1. กราฟ PM2.5 (µg/m³)</h3>
               </div>
-              <span class="text-[11px] text-slate-400">แสดงทุกโหนดพร้อมกัน</span>
+              <span class="text-[11px] text-slate-400">แกนเวลารวมทุกโหนดตรงกัน</span>
             </div>
             <div class="relative h-[280px] sm:h-[310px]">
               <canvas id="chart-pm25"></canvas>
@@ -433,7 +481,7 @@
                 <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
                 <h3 class="text-sm font-semibold text-white">2. กราฟ PM1.0 (µg/m³)</h3>
               </div>
-              <span class="text-[11px] text-slate-400">แสดงทุกโหนดพร้อมกัน</span>
+              <span class="text-[11px] text-slate-400">แกนเวลารวมทุกโหนดตรงกัน</span>
             </div>
             <div class="relative h-[260px]">
               <canvas id="chart-pm1_0"></canvas>
@@ -447,7 +495,7 @@
                 <span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
                 <h3 class="text-sm font-semibold text-white">3. กราฟ PM10 (µg/m³)</h3>
               </div>
-              <span class="text-[11px] text-slate-400">แสดงทุกโหนดพร้อมกัน</span>
+              <span class="text-[11px] text-slate-400">แกนเวลารวมทุกโหนดตรงกัน</span>
             </div>
             <div class="relative h-[260px]">
               <canvas id="chart-pm10"></canvas>
@@ -461,7 +509,7 @@
                 <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
                 <h3 class="text-sm font-semibold text-white">4. กราฟอุณหภูมิ — Temperature (°C)</h3>
               </div>
-              <span class="text-[11px] text-slate-400">แสดงทุกโหนดพร้อมกัน</span>
+              <span class="text-[11px] text-slate-400">แกนเวลารวมทุกโหนดตรงกัน</span>
             </div>
             <div class="relative h-[260px]">
               <canvas id="chart-temp"></canvas>
@@ -475,7 +523,7 @@
                 <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
                 <h3 class="text-sm font-semibold text-white">5. กราฟความชื้น — Humidity (%)</h3>
               </div>
-              <span class="text-[11px] text-slate-400">แสดงทุกโหนดพร้อมกัน</span>
+              <span class="text-[11px] text-slate-400">แกนเวลารวมทุกโหนดตรงกัน</span>
             </div>
             <div class="relative h-[260px]">
               <canvas id="chart-hum"></canvas>
@@ -484,7 +532,47 @@
         </div>
       </section>
 
-      <!-- 5. Latest Readings Summary Table -->
+      <!-- 5. Daily Summary Statistics Table (สรุปสถิติรายวัน) -->
+      <section class="rounded-2xl bg-slate-900/80 border border-slate-800/80 shadow-lg overflow-hidden">
+        <div class="p-4 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+              <i data-lucide="calendar-check-2" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold text-white">ตารางสรุปสถิติรายวัน (Daily Summary)</h2>
+              <p class="text-[11px] text-slate-400">คำนวณค่าเฉลี่ย (Avg), สูงสุด (Max), ต่ำสุด (Min) แยกตามวันที่และ Node_ID ตามตัวกรองด้านบน</p>
+            </div>
+          </div>
+          <span class="text-[11px] font-mono text-slate-400 bg-slate-950/70 border border-slate-800 px-2.5 py-1 rounded-lg">
+            ทั้งหมด <span id="daily-summary-count" class="text-emerald-300">0</span> รายการ
+          </span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 bg-slate-950/60 text-[11px] uppercase tracking-wider text-slate-400">
+                <th class="py-3 px-4 font-semibold">วันที่ (Date)</th>
+                <th class="py-3 px-4 font-semibold">Node_ID</th>
+                <th class="py-3 px-4 font-semibold text-right">Avg PM2.5</th>
+                <th class="py-3 px-4 font-semibold text-right">Max PM2.5</th>
+                <th class="py-3 px-4 font-semibold text-right">Min PM2.5</th>
+                <th class="py-3 px-4 font-semibold text-right">Avg PM1.0</th>
+                <th class="py-3 px-4 font-semibold text-right">Avg PM10</th>
+                <th class="py-3 px-4 font-semibold text-right">Avg Temp (°C)</th>
+                <th class="py-3 px-4 font-semibold text-right">Avg Hum (%)</th>
+                <th class="py-3 px-4 font-semibold text-right">จำนวนข้อมูล</th>
+              </tr>
+            </thead>
+            <tbody id="daily-summary-body" class="divide-y divide-slate-800/60 text-xs">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 6. Latest Readings Summary Table -->
       <section class="rounded-2xl bg-slate-900/80 border border-slate-800/80 shadow-lg overflow-hidden">
         <div class="p-4 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2.5">
@@ -566,12 +654,91 @@
       latestByNode: [],
       visibleNodes: new Set(),
       userToggledOff: new Set(),
+      dateMode: 'all', // 'all' | 'today' | 'yesterday' | '7days' | 'custom'
+      customDate: '',  // 'YYYY-MM-DD'
       refreshTimer: null,
     };
 
     let mapInstance = null;
     let mapMarkers = {};
     let charts = {};
+
+    // =========================================================================
+    // 2. Date & Formatting Helpers
+    // =========================================================================
+    function toLocalDateKey(dateInput) {
+      const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+      if (isNaN(d.getTime())) return '';
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function formatTimeTH(dateInput) {
+      const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+      if (isNaN(d.getTime())) return String(dateInput || '--:--:--');
+      return d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    }
+
+    function formatTimeHHMM(dateInput) {
+      const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+      if (isNaN(d.getTime())) return '';
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `${hh}:${mm}`;
+    }
+
+    function formatDayMonthTime(dateInput) {
+      const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+      if (isNaN(d.getTime())) return '';
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      return `${dd}/${mm} ${formatTimeHHMM(d)}`;
+    }
+
+    function formatDateTH(dateKey) {
+      if (!dateKey || !dateKey.includes('-')) return dateKey || '--';
+      const [y, m, d] = dateKey.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    function getNodeColor(index) {
+      return NODE_PALETTE[index % NODE_PALETTE.length];
+    }
+
+    function getPM25Style(pm25) {
+      const v = Number(pm25 || 0);
+      if (v <= 25) {
+        return { label: 'ดี', hex: '#10b981', badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+      }
+      if (v <= 37) {
+        return { label: 'ปานกลาง', hex: '#facc15', badge: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30' };
+      }
+      if (v <= 50) {
+        return { label: 'เริ่มมีผลฯ', hex: '#f97316', badge: 'bg-orange-500/15 text-orange-300 border-orange-500/30' };
+      }
+      return { label: 'อันตราย', hex: '#f43f5e', badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30' };
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const styles = {
+        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/40 text-rose-200',
+        info: 'bg-slate-900/95 border-slate-700 text-slate-200',
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-300 ${styles[type] || styles.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
     function togglePassVisibility() {
       const input = document.getElementById('login-pass');
       const eye = document.getElementById('login-pass-eye');
@@ -601,8 +768,8 @@
     }
 
     async function fetchAndValidateData(username, password) {
-      if (!SCRIPT_URL || SCRIPT_URL.includes('วางลิงก์')) {
-        throw new Error('กรุณาวางลิงก์ Google Apps Script ที่ตัวแปร SCRIPT_URL ในโค้ดก่อนใช้งานจริง (หรือกด Demo Mode เพื่อทดสอบ)');
+      if (!SCRIPT_URL || SCRIPT_URL.includes('PUT_YOUR_GOOGLE_APPS_SCRIPT')) {
+        throw new Error('กรุณาวางลิงก์ Google Apps Script ที่ตัวแปร SCRIPT_URL ด้านบนของโค้ดก่อนใช้งานจริง (หรือกด Demo Mode เพื่อทดสอบ)');
       }
 
       const fullUrl = buildAuthenticatedUrl(username, password);
@@ -617,7 +784,6 @@
         throw new Error('ข้อมูลที่ตอบกลับไม่ใช่ JSON (ตรวจสอบ URL ของ Apps Script Web App)');
       }
 
-      // Handle explicit auth errors returned as JSON objects
       if (!Array.isArray(parsed)) {
         if (parsed && (parsed.error || parsed.status === 'error' || parsed.status === 'unauthorized')) {
           throw new Error(parsed.error || parsed.message || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
@@ -681,7 +847,7 @@
       APP_STATE.allRecords = generateSampleRecords();
 
       unlockDashboard();
-      showToast('เข้าสู่โหมดข้อมูลตัวอย่าง (Demo Mode)', 'info');
+      showToast('เข้าสู่โหมดข้อมูลตัวอย่าง (Demo Mode — ข้อมูล 3 วัน 4 โหนด)', 'info');
     }
 
     function unlockDashboard() {
@@ -689,6 +855,7 @@
       document.getElementById('dashboard-shell').classList.remove('hidden');
 
       updateStatusBadge(APP_STATE.mode === 'live');
+      updateDateFilterButtons();
       if (!mapInstance) initMap();
       setTimeout(() => mapInstance.invalidateSize(), 150);
 
@@ -709,76 +876,14 @@
       APP_STATE.latestByNode = [];
       APP_STATE.visibleNodes.clear();
       APP_STATE.userToggledOff.clear();
+      APP_STATE.dateMode = 'all';
+      APP_STATE.customDate = '';
 
       document.getElementById('login-pass').value = '';
       document.getElementById('login-error').classList.add('hidden');
       document.getElementById('dashboard-shell').classList.add('hidden');
       document.getElementById('login-overlay').classList.remove('hidden');
       showToast('ออกจากระบบเรียบร้อยแล้ว', 'info');
-    }
-
-    function getNodeColor(index) {
-      return NODE_PALETTE[index % NODE_PALETTE.length];
-    }
-
-    function formatTimeTH(dateInput) {
-      const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
-      if (isNaN(d.getTime())) return String(dateInput || '--:--:--');
-      return d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    }
-
-    function formatShortTime(dateInput) {
-      const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
-      if (isNaN(d.getTime())) return String(dateInput || '');
-      return d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
-    }
-
-    function showToast(msg, type = 'info') {
-      const container = document.getElementById('toast-container');
-      const styles = {
-        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
-        error: 'bg-rose-950/95 border-rose-500/40 text-rose-200',
-        info: 'bg-slate-900/95 border-slate-700 text-slate-200',
-      };
-      const el = document.createElement('div');
-      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-300 ${styles[type] || styles.info}`;
-      el.textContent = msg;
-      container.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '0';
-        el.style.transform = 'translateY(8px)';
-        setTimeout(() => el.remove(), 300);
-      }, 3200);
-    }
-
-    function getPM25Style(pm25) {
-      const v = Number(pm25 || 0);
-      if (v <= 25) {
-        return {
-          label: 'ดี',
-          hex: '#10b981',
-          badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-        };
-      }
-      if (v <= 37) {
-        return {
-          label: 'ปานกลาง',
-          hex: '#facc15',
-          badge: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30',
-        };
-      }
-      if (v <= 50) {
-        return {
-          label: 'เริ่มมีผลฯ',
-          hex: '#f97316',
-          badge: 'bg-orange-500/15 text-orange-300 border-orange-500/30',
-        };
-      }
-      return {
-        label: 'อันตราย',
-        hex: '#f43f5e',
-        badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-      };
     }
 
     function updateStatusBadge(isLive) {
@@ -836,40 +941,45 @@
     }
 
     // =========================================================================
-    // 4. Built-in Sample Data (Demo Mode)
+    // 4. Built-in Multi-Day Sample Data (Demo Mode — Synchronized Timestamps)
     // =========================================================================
     function generateSampleRecords() {
       const sampleNodes = [
-        { id: 'NODE_01', lat: 18.73300, lng: 98.95612, basePm: 21, baseTemp: 26.2, baseHum: 64 },
-        { id: 'NODE_02', lat: 18.78830, lng: 98.98530, basePm: 34, baseTemp: 27.6, baseHum: 56 },
-        { id: 'NODE_03', lat: 18.80480, lng: 98.92150, basePm: 44, baseTemp: 23.8, baseHum: 73 },
-        { id: 'NODE_04', lat: 18.82120, lng: 99.01240, basePm: 55, baseTemp: 28.4, baseHum: 52 },
+        { id: 'TEST_01', lat: 18.73300, lng: 98.95612, basePm: 22, baseTemp: 26.2, baseHum: 64 },
+        { id: 'TEST_02', lat: 18.78830, lng: 98.98530, basePm: 33, baseTemp: 27.6, baseHum: 56 },
+        { id: 'TEST_03', lat: 18.80480, lng: 98.92150, basePm: 44, baseTemp: 24.0, baseHum: 72 },
+        { id: 'TEST_04', lat: 18.82120, lng: 99.01240, basePm: 54, baseTemp: 28.4, baseHum: 51 },
       ];
 
+      const hours = [8, 12, 16, 20];
       const records = [];
-      const now = Date.now();
-      const steps = 12;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
 
-      for (let i = steps - 1; i >= 0; i--) {
-        const ts = new Date(now - i * 10 * 60 * 1000);
-        sampleNodes.forEach((node, idx) => {
-          const wave = Math.sin((i + idx * 1.3) * 0.6) * 5;
-          const pm2_5 = Math.max(8, Math.round(node.basePm + wave + (Math.random() * 2 - 1)));
-          const pm1_0 = Math.max(4, Math.round(pm2_5 * 0.62));
-          const pm10  = Math.max(pm2_5 + 5, Math.round(pm2_5 * 1.32));
-          const temp  = Number((node.baseTemp + Math.cos(i * 0.5 + idx) * 1.2).toFixed(1));
-          const hum   = Math.min(98, Math.max(30, Number((node.baseHum - Math.cos(i * 0.5 + idx) * 3.2).toFixed(1))));
+      for (let dayOffset = 2; dayOffset >= 0; dayOffset--) {
+        const dayDate = new Date(today.getTime() - dayOffset * 24 * 60 * 60 * 1000);
+        hours.forEach((hour, hIdx) => {
+          const ts = new Date(dayDate.getFullYear(), dayDate.getMonth(), dayDate.getDate(), hour, 0, 0);
+          sampleNodes.forEach((node, nIdx) => {
+            const wave = Math.sin((dayOffset * 2 + hIdx + nIdx) * 0.9) * 6;
+            const pm2_5 = Math.max(8, Math.round(node.basePm + wave));
+            const pm1_0 = Math.max(4, Math.round(pm2_5 * 0.62));
+            const pm10  = Math.max(pm2_5 + 5, Math.round(pm2_5 * 1.32));
+            const temp  = Number((node.baseTemp + (hour === 12 ? 3.5 : hour === 16 ? 2.2 : -1.5) + nIdx * 0.3).toFixed(1));
+            const hum   = Math.min(95, Math.max(30, Number((node.baseHum - (hour === 12 ? 12 : hour === 16 ? 6 : -8)).toFixed(1))));
 
-          records.push({
-            timestamp: ts,
-            node_id: node.id,
-            lat: node.lat,
-            lng: node.lng,
-            pm1_0,
-            pm2_5,
-            pm10,
-            temp,
-            hum,
+            records.push({
+              timestamp: ts,
+              dateKey: toLocalDateKey(ts),
+              node_id: node.id,
+              lat: node.lat,
+              lng: node.lng,
+              pm1_0,
+              pm2_5,
+              pm10,
+              temp,
+              hum,
+            });
           });
         });
       }
@@ -877,7 +987,7 @@
     }
 
     // =========================================================================
-    // 5. Record Normalization & Automatic Node Discovery
+    // 5. Record Normalization, Date Filtering & Auto Node Discovery
     // =========================================================================
     function normalizeRecord(raw) {
       const lowerMap = {};
@@ -894,10 +1004,12 @@
 
       const rawTs = pick('timestamp', 'time', 'date', 'datetime');
       const ts = rawTs ? new Date(rawTs) : new Date();
+      const safeTs = isNaN(ts.getTime()) ? new Date() : ts;
       const nodeId = String(pick('node_id', 'nodeid', 'device', 'deviceid', 'id') || 'UNKNOWN').trim();
 
       return {
-        timestamp: isNaN(ts.getTime()) ? new Date() : ts,
+        timestamp: safeTs,
+        dateKey: toLocalDateKey(safeTs),
         node_id: nodeId,
         lat: Number(pick('lat', 'latitude') ?? 0),
         lng: Number(pick('lng', 'lon', 'longitude') ?? 0),
@@ -907,6 +1019,57 @@
         hum: Number(pick('humidity', 'hum') ?? 0),
         temp: Number(pick('temperature', 'temp') ?? 0),
       };
+    }
+
+    function getDateFilteredRecords() {
+      const todayKey = toLocalDateKey(new Date());
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const yesterdayKey = toLocalDateKey(yesterday);
+
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setHours(0, 0, 0, 0);
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+
+      return APP_STATE.allRecords.filter(r => {
+        if (APP_STATE.dateMode === 'today') return r.dateKey === todayKey;
+        if (APP_STATE.dateMode === 'yesterday') return r.dateKey === yesterdayKey;
+        if (APP_STATE.dateMode === '7days') return r.timestamp >= sevenDaysAgo;
+        if (APP_STATE.dateMode === 'custom' && APP_STATE.customDate) return r.dateKey === APP_STATE.customDate;
+        return true;
+      });
+    }
+
+    function setDateFilter(mode) {
+      APP_STATE.dateMode = mode;
+      if (mode !== 'custom') {
+        APP_STATE.customDate = '';
+        document.getElementById('custom-date-picker').value = '';
+      }
+      updateDateFilterButtons();
+      renderDateDependentViews();
+    }
+
+    function setCustomDateFilter(dateStr) {
+      if (!dateStr) {
+        setDateFilter('all');
+        return;
+      }
+      APP_STATE.dateMode = 'custom';
+      APP_STATE.customDate = dateStr;
+      updateDateFilterButtons();
+      renderDateDependentViews();
+    }
+
+    function updateDateFilterButtons() {
+      document.querySelectorAll('.date-filter-btn').forEach(btn => {
+        const isActive = btn.dataset.dateMode === APP_STATE.dateMode;
+        btn.className = `date-filter-btn text-[11px] font-medium px-2.5 py-1 rounded-lg border transition ${
+          isActive
+            ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+            : 'bg-slate-950/60 text-slate-400 border-slate-700/80 hover:text-slate-200 hover:bg-slate-800'
+        }`;
+      });
     }
 
     function getFilteredLatestNodes() {
@@ -921,7 +1084,6 @@
       });
       APP_STATE.latestByNode = Array.from(map.values()).sort((a, b) => a.node_id.localeCompare(b.node_id));
 
-      // Auto-discover any new Node_ID unless user manually hid it
       APP_STATE.latestByNode.forEach(n => {
         if (!APP_STATE.userToggledOff.has(n.node_id)) {
           APP_STATE.visibleNodes.add(n.node_id);
@@ -933,8 +1095,15 @@
       renderNodeFilterChips();
       renderKPIs();
       renderMapMarkers(fitBounds);
-      renderAll5Charts();
+      renderDateDependentViews();
       renderTable();
+    }
+
+    function renderDateDependentViews() {
+      const filteredRows = getDateFilteredRecords();
+      document.getElementById('filtered-row-count').textContent = filteredRows.length;
+      renderAll5Charts(filteredRows);
+      renderDailySummaryTable(filteredRows);
     }
 
     // =========================================================================
@@ -1006,7 +1175,7 @@
       renderNodeFilterChips();
       renderKPIs();
       renderMapMarkers(false);
-      renderAll5Charts();
+      renderDateDependentViews();
       renderTable();
     }
 
@@ -1016,12 +1185,12 @@
       renderNodeFilterChips();
       renderKPIs();
       renderMapMarkers(true);
-      renderAll5Charts();
+      renderDateDependentViews();
       renderTable();
     }
 
     // =========================================================================
-    // 8. Interactive GPS Map (Leaflet.js)
+    // 8. Interactive GPS Map (Leaflet.js — 3 Free Layers, No API Key)
     // =========================================================================
     function initMap() {
       mapInstance = L.map('map', {
@@ -1029,32 +1198,29 @@
         zoom: 12,
       });
 
-      // กำหนดพื้นหลังแผนที่ 3 แบบ (ฟรี ไม่ต้องใช้ API Key)
       const darkLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
         attribution: '&copy; OpenStreetMap &copy; CARTO',
         subdomains: 'abcd',
-        maxZoom: 19
+        maxZoom: 19,
       });
-      
+
       const streetLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 19
+        maxZoom: 19,
       });
-      
+
       const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
         attribution: 'Tiles &copy; Esri',
-        maxZoom: 19
+        maxZoom: 19,
       });
-      
-      // ตั้งค่าพื้นหลังเริ่มต้น (เปลี่ยนเป็น streetLayer หรือ satelliteLayer ได้ตามต้องการ)
-      darkLayer.addTo(map);
-      
-      // เพิ่มปุ่มสลับพื้นหลังแผนที่ที่มุมขวาบนของแผนที่
+
+      darkLayer.addTo(mapInstance);
+
       L.control.layers({
-        "โทนมืด (Dark)": darkLayer,
-        "แผนที่ถนน (Street)": streetLayer,
-        "ภาพดาวเทียม (Satellite)": satelliteLayer
-      }).addTo(map);
+        'โทนมืด (Dark)': darkLayer,
+        'แผนที่ถนน (Street)': streetLayer,
+        'ภาพดาวเทียม (Satellite)': satelliteLayer,
+      }, null, { position: 'topright' }).addTo(mapInstance);
     }
 
     function renderMapMarkers(fitBounds = false) {
@@ -1062,7 +1228,9 @@
       Object.values(mapMarkers).forEach(m => mapInstance.removeLayer(m));
       mapMarkers = {};
 
-      const visibleList = getFilteredLatestNodes().filter(n => !isNaN(n.lat) && !isNaN(n.lng) && n.lat !== 0 && n.lng !== 0);
+      const visibleList = getFilteredLatestNodes().filter(
+        n => !isNaN(n.lat) && !isNaN(n.lng) && !(n.lat === 0 && n.lng === 0)
+      );
 
       visibleList.forEach(n => {
         const st = getPM25Style(n.pm2_5);
@@ -1090,7 +1258,7 @@
             </div>
             <div class="mt-2 pt-2 border-t border-slate-700/80 text-[10px] text-slate-400 font-mono space-y-0.5">
               <div>GPS: ${n.lat.toFixed(5)}, ${n.lng.toFixed(5)}</div>
-              <div>อัปเดตล่าสุด: ${formatTimeTH(n.timestamp)}</div>
+              <div>อัปเดตล่าสุด: ${formatDayMonthTime(n.timestamp)}</div>
             </div>
           </div>
         `;
@@ -1103,7 +1271,9 @@
     }
 
     function fitMapBounds() {
-      const visibleList = getFilteredLatestNodes().filter(n => !isNaN(n.lat) && !isNaN(n.lng) && n.lat !== 0 && n.lng !== 0);
+      const visibleList = getFilteredLatestNodes().filter(
+        n => !isNaN(n.lat) && !isNaN(n.lng) && !(n.lat === 0 && n.lng === 0)
+      );
       if (!mapInstance || !visibleList.length) return;
       const bounds = L.latLngBounds(visibleList.map(n => [n.lat, n.lng]));
       mapInstance.fitBounds(bounds.pad(0.25), { maxZoom: 14 });
@@ -1122,9 +1292,9 @@
     }
 
     // =========================================================================
-    // 9. Five Separate Time-Series Line Charts (Chart.js)
+    // 9. Five Separate Time-Series Charts (Deduplicated Shared X-Axis + Fixed Y)
     // =========================================================================
-    function renderAll5Charts() {
+    function renderAll5Charts(filteredRows) {
       const configs = [
         { key: 'pm2_5', canvasId: 'chart-pm25',  yLabel: 'PM2.5 (µg/m³)',    beginAtZero: true },
         { key: 'pm1_0', canvasId: 'chart-pm1_0', yLabel: 'PM1.0 (µg/m³)',    beginAtZero: true },
@@ -1133,36 +1303,54 @@
         { key: 'hum',   canvasId: 'chart-hum',   yLabel: 'Humidity (%)',     beginAtZero: true },
       ];
 
-      const tsSet = new Set();
-      APP_STATE.allRecords.forEach(r => tsSet.add(r.timestamp.getTime()));
-      const sortedTs = Array.from(tsSet).sort((a, b) => a - b);
-      const labels = sortedTs.map(t => formatShortTime(new Date(t)));
+      // Determine whether records span multiple calendar days
+      const uniqueDates = new Set(filteredRows.map(r => r.dateKey));
+      const isMultiDay = uniqueDates.size > 1;
+
+      const formatBucketKey = (ts) => {
+        const d = ts instanceof Date ? ts : new Date(ts);
+        if (isNaN(d.getTime())) return String(ts);
+        return `${toLocalDateKey(d)} ${formatTimeHHMM(d)}`; // Sortable bucket "YYYY-MM-DD HH:mm"
+      };
+
+      const formatBucketLabel = (bucketKey) => {
+        const [datePart, timePart] = bucketKey.split(' ');
+        if (!isMultiDay) return timePart || bucketKey;
+        const [, m, day] = datePart.split('-');
+        return `${day}/${m} ${timePart}`;
+      };
+
+      // Deduplicate & sort timestamps chronologically into ONE shared array
+      const uniqueBuckets = Array.from(new Set(filteredRows.map(r => formatBucketKey(r.timestamp)))).sort();
+      const uniqueTimeLabels = uniqueBuckets.map(formatBucketLabel);
 
       configs.forEach(cfg => {
         const datasets = APP_STATE.latestByNode
           .map((node, idx) => ({ node, color: getNodeColor(idx) }))
           .filter(item => APP_STATE.visibleNodes.has(item.node.node_id))
           .map(({ node, color }) => {
-            const byTime = new Map();
-            APP_STATE.allRecords
+            const valueByBucket = {};
+            filteredRows
               .filter(r => r.node_id === node.node_id)
-              .forEach(r => byTime.set(r.timestamp.getTime(), r[cfg.key]));
+              .forEach(r => {
+                valueByBucket[formatBucketKey(r.timestamp)] = Number(r[cfg.key]);
+              });
 
             return {
               label: node.node_id,
-              data: sortedTs.map(t => (byTime.has(t) ? byTime.get(t) : null)),
+              data: uniqueBuckets.map(b => (valueByBucket[b] !== undefined ? valueByBucket[b] : null)),
               borderColor: color,
               backgroundColor: color + '22',
               borderWidth: 2,
-              pointRadius: 2.5,
+              pointRadius: 3,
               pointHoverRadius: 5,
-              tension: 0.35,
+              tension: 0.3,
               spanGaps: true,
             };
           });
 
         if (charts[cfg.canvasId]) {
-          charts[cfg.canvasId].data.labels = labels;
+          charts[cfg.canvasId].data.labels = uniqueTimeLabels;
           charts[cfg.canvasId].data.datasets = datasets;
           charts[cfg.canvasId].update();
           return;
@@ -1171,7 +1359,7 @@
         const ctx = document.getElementById(cfg.canvasId).getContext('2d');
         charts[cfg.canvasId] = new Chart(ctx, {
           type: 'line',
-          data: { labels, datasets },
+          data: { labels: uniqueTimeLabels, datasets },
           options: {
             responsive: true,
             maintainAspectRatio: false,
@@ -1201,10 +1389,11 @@
             scales: {
               x: {
                 grid: { color: 'rgba(51, 65, 85, 0.25)' },
-                ticks: { color: '#94a3b8', font: { size: 10 } }
+                ticks: { color: '#94a3b8', font: { size: 10 }, maxRotation: 0, autoSkip: true }
               },
               y: {
                 beginAtZero: cfg.beginAtZero,
+                afterFit: (scale) => { scale.width = 55; },
                 grid: { color: 'rgba(51, 65, 85, 0.25)' },
                 ticks: { color: '#94a3b8', font: { size: 10 } },
                 title: { display: true, text: cfg.yLabel, color: '#94a3b8', font: { size: 11 } }
@@ -1216,7 +1405,73 @@
     }
 
     // =========================================================================
-    // 10. Latest Readings Summary Table
+    // 10. Daily Summary Statistics Table (สรุปสถิติรายวัน)
+    // =========================================================================
+    function renderDailySummaryTable(filteredRows) {
+      const tbody = document.getElementById('daily-summary-body');
+      const groups = new Map();
+
+      filteredRows
+        .filter(r => APP_STATE.visibleNodes.has(r.node_id))
+        .forEach(r => {
+          const key = `${r.dateKey}__${r.node_id}`;
+          if (!groups.has(key)) {
+            groups.set(key, {
+              dateKey: r.dateKey,
+              node_id: r.node_id,
+              pm2_5: [],
+              pm1_0: [],
+              pm10: [],
+              temp: [],
+              hum: [],
+            });
+          }
+          const g = groups.get(key);
+          g.pm2_5.push(Number(r.pm2_5 || 0));
+          g.pm1_0.push(Number(r.pm1_0 || 0));
+          g.pm10.push(Number(r.pm10 || 0));
+          g.temp.push(Number(r.temp || 0));
+          g.hum.push(Number(r.hum || 0));
+        });
+
+      const summaries = Array.from(groups.values()).sort((a, b) => {
+        if (b.dateKey !== a.dateKey) return b.dateKey.localeCompare(a.dateKey);
+        return a.node_id.localeCompare(b.node_id);
+      });
+
+      document.getElementById('daily-summary-count').textContent = summaries.length;
+
+      if (!summaries.length) {
+        tbody.innerHTML = `<tr><td colspan="10" class="py-8 text-center text-slate-500">ไม่มีข้อมูลสถิติรายวันในช่วงวันที่หรือโหนดที่เลือก</td></tr>`;
+        return;
+      }
+
+      const avg = arr => (arr.length ? (arr.reduce((s, v) => s + v, 0) / arr.length).toFixed(1) : '--');
+
+      tbody.innerHTML = summaries.map(g => {
+        const avgPm25 = Number(avg(g.pm2_5));
+        const st = getPM25Style(avgPm25);
+        return `
+          <tr class="hover:bg-slate-800/40 transition">
+            <td class="py-3 px-4 font-mono text-slate-200 whitespace-nowrap">${formatDateTH(g.dateKey)}</td>
+            <td class="py-3 px-4 font-mono font-semibold text-white whitespace-nowrap">${g.node_id}</td>
+            <td class="py-3 px-4 text-right font-mono font-bold">
+              <span class="px-2 py-0.5 rounded-full text-[11px] border ${st.badge}">${avgPm25.toFixed(1)}</span>
+            </td>
+            <td class="py-3 px-4 text-right font-mono text-rose-300">${Math.max(...g.pm2_5)}</td>
+            <td class="py-3 px-4 text-right font-mono text-emerald-300">${Math.min(...g.pm2_5)}</td>
+            <td class="py-3 px-4 text-right font-mono text-sky-300">${avg(g.pm1_0)}</td>
+            <td class="py-3 px-4 text-right font-mono text-purple-300">${avg(g.pm10)}</td>
+            <td class="py-3 px-4 text-right font-mono text-amber-300">${avg(g.temp)}°C</td>
+            <td class="py-3 px-4 text-right font-mono text-cyan-300">${avg(g.hum)}%</td>
+            <td class="py-3 px-4 text-right font-mono text-slate-400">${g.pm2_5.length}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 11. Latest Readings Summary Table
     // =========================================================================
     function renderTable() {
       const tbody = document.getElementById('node-table-body');
@@ -1247,7 +1502,7 @@
             <td class="py-3 px-4 text-right font-mono text-amber-300">${n.temp}°C</td>
             <td class="py-3 px-4 text-right font-mono text-cyan-300">${n.hum}%</td>
             <td class="py-3 px-4 font-mono text-slate-400 whitespace-nowrap">${n.lat.toFixed(5)}, ${n.lng.toFixed(5)}</td>
-            <td class="py-3 px-4 text-right font-mono text-slate-400 whitespace-nowrap">${formatTimeTH(n.timestamp)}</td>
+            <td class="py-3 px-4 text-right font-mono text-slate-400 whitespace-nowrap">${formatDayMonthTime(n.timestamp)}</td>
             <td class="py-3 px-4 text-center whitespace-nowrap">
               <button onclick="focusNodeOnMap('${n.node_id}')" title="โฟกัสบนแผนที่" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-emerald-500/20 text-slate-300 hover:text-emerald-300 border border-slate-700 transition text-[11px]">
                 <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> ดูหมุด
@@ -1260,9 +1515,7 @@
     }
 
     // =========================================================================
-    // 11. Initialize on Page Load (Restore sessionStorage if present)
-    // =========================================================================
-    // 11. Initialize on Page Load (Restore localStorage / sessionStorage)
+    // 12. Initialize on Page Load (Restore localStorage / sessionStorage)
     // =========================================================================
     window.addEventListener('DOMContentLoaded', async () => {
       lucide.createIcons();
