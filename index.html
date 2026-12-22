@@ -433,7 +433,7 @@
             </div>
             <div>
               <h2 class="text-sm sm:text-base font-semibold text-white">แผนที่ปักหมุดพิกัด GPS ทุกโหนด</h2>
-              <p class="text-[11px] text-slate-400">ศูนย์กลางเชียงใหม่ (18.7883, 98.9853) — กดปุ่มมุมขวาบนของแผนที่เพื่อสลับพื้นหลัง (โทนมืด / ถนน / ดาวเทียม)</p>
+              <p class="text-[11px] text-slate-400">ศูนย์กลางเชียงใหม่ (18.7883, 98.9853) — กดปุ่มมุมขวาบนของแผนที่เพื่อสลับพื้นหลัง (ถนน / ดาวเทียม)</p>
             </div>
           </div>
           <button onclick="fitMapBounds()" class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
@@ -654,7 +654,7 @@
       latestByNode: [],
       visibleNodes: new Set(),
       userToggledOff: new Set(),
-      dateMode: 'all', // 'all' | 'today' | 'yesterday' | '7days' | 'custom'
+      dateMode: 'today', // 'all' | 'today' | 'yesterday' | '7days' | 'custom'
       customDate: '',  // 'YYYY-MM-DD'
       refreshTimer: null,
     };
@@ -1198,12 +1198,6 @@
         zoom: 12,
       });
 
-      const darkLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        subdomains: 'abcd',
-        maxZoom: 19,
-      });
-
       const streetLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 19,
@@ -1214,10 +1208,9 @@
         maxZoom: 19,
       });
 
-      darkLayer.addTo(mapInstance);
+      streetLayer.addTo(mapInstance);
 
       L.control.layers({
-        'โทนมืด (Dark)': darkLayer,
         'แผนที่ถนน (Street)': streetLayer,
         'ภาพดาวเทียม (Satellite)': satelliteLayer,
       }, null, { position: 'topright' }).addTo(mapInstance);
@@ -1304,25 +1297,35 @@
       ];
 
       // Determine whether records span multiple calendar days
-      const uniqueDates = new Set(filteredRows.map(r => r.dateKey));
-      const isMultiDay = uniqueDates.size > 1;
+      // บังคับให้กราฟแสดงเฉพาะข้อมูลของ "วันใดวันหนึ่ง" เท่านั้น (ไม่ปนหลายวัน)
+      let chartDateKey = '';
+      if (APP_STATE.dateMode === 'custom' && APP_STATE.customDate) {
+        chartDateKey = APP_STATE.customDate;
+      } else if (APP_STATE.dateMode === 'today') {
+        chartDateKey = toLocalDateKey(new Date());
+      } else if (APP_STATE.dateMode === 'yesterday') {
+        const y = new Date();
+        y.setDate(y.getDate() - 1);
+        chartDateKey = toLocalDateKey(y);
+      } else {
+        // กรณีกด "ทั้งหมด" หรือ "7 วันล่าสุด" ให้กราฟดึงเฉพาะวันล่าสุดที่มีข้อมูล
+        const availableDates = Array.from(new Set(filteredRows.map(r => r.dateKey))).sort();
+        chartDateKey = availableDates.length
+          ? availableDates[availableDates.length - 1]
+          : toLocalDateKey(new Date());
+      }
+
+      const chartRows = filteredRows.filter(r => r.dateKey === chartDateKey);
 
       const formatBucketKey = (ts) => {
         const d = ts instanceof Date ? ts : new Date(ts);
         if (isNaN(d.getTime())) return String(ts);
-        return `${toLocalDateKey(d)} ${formatTimeHHMM(d)}`; // Sortable bucket "YYYY-MM-DD HH:mm"
+        return formatTimeHHMM(d); // ใช้เวลา HH:mm ในวันนั้น
       };
 
-      const formatBucketLabel = (bucketKey) => {
-        const [datePart, timePart] = bucketKey.split(' ');
-        if (!isMultiDay) return timePart || bucketKey;
-        const [, m, day] = datePart.split('-');
-        return `${day}/${m} ${timePart}`;
-      };
-
-      // Deduplicate & sort timestamps chronologically into ONE shared array
-      const uniqueBuckets = Array.from(new Set(filteredRows.map(r => formatBucketKey(r.timestamp)))).sort();
-      const uniqueTimeLabels = uniqueBuckets.map(formatBucketLabel);
+      // รวมเวลาที่ไม่ซ้ำกันของวันนั้นเป็นแกน X ชุดเดียว เรียงจากเช้าไปค่ำ
+      const uniqueBuckets = Array.from(new Set(chartRows.map(r => formatBucketKey(r.timestamp)))).sort();
+      const uniqueTimeLabels = uniqueBuckets;
 
       configs.forEach(cfg => {
         const datasets = APP_STATE.latestByNode
@@ -1330,7 +1333,7 @@
           .filter(item => APP_STATE.visibleNodes.has(item.node.node_id))
           .map(({ node, color }) => {
             const valueByBucket = {};
-            filteredRows
+            chartRows
               .filter(r => r.node_id === node.node_id)
               .forEach(r => {
                 valueByBucket[formatBucketKey(r.timestamp)] = Number(r[cfg.key]);
