@@ -1029,11 +1029,32 @@
         zoom: 12,
       });
 
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-  attribution: '&copy; OpenStreetMap &copy; CARTO',
-  subdomains: 'abcd',
-  maxZoom: 19
-  }).addTo(map);
+      // กำหนดพื้นหลังแผนที่ 3 แบบ (ฟรี ไม่ต้องใช้ API Key)
+      const darkLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 19
+      });
+      
+      const streetLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19
+      });
+      
+      const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19
+      });
+      
+      // ตั้งค่าพื้นหลังเริ่มต้น (เปลี่ยนเป็น streetLayer หรือ satelliteLayer ได้ตามต้องการ)
+      darkLayer.addTo(map);
+      
+      // เพิ่มปุ่มสลับพื้นหลังแผนที่ที่มุมขวาบนของแผนที่
+      L.control.layers({
+        "โทนมืด (Dark)": darkLayer,
+        "แผนที่ถนน (Street)": streetLayer,
+        "ภาพดาวเทียม (Satellite)": satelliteLayer
+      }).addTo(map);
     }
 
     function renderMapMarkers(fitBounds = false) {
