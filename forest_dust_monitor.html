@@ -1,0 +1,1273 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forest Dust Monitor — ระบบติดตามคุณภาพอากาศในป่า</title>
+
+  <!-- Google Fonts: Noto Sans Thai & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans Thai"', 'Inter', 'sans-serif'],
+            mono: ['Inter', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#131c2e',
+              900: '#0f172a',
+              950: '#080d1a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Leaflet.js (CDN) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Chart.js (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- Lucide Icons (CDN) -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      background-color: #080d1a;
+      color: #f1f5f9;
+      font-family: 'Noto Sans Thai', 'Inter', sans-serif;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Leaflet Dark Popup Styling */
+    .leaflet-popup-content-wrapper {
+      background: rgba(15, 23, 42, 0.96);
+      color: #f8fafc;
+      border: 1px solid rgba(51, 65, 85, 0.85);
+      border-radius: 14px;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(8px);
+    }
+    .leaflet-popup-tip {
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(51, 65, 85, 0.85);
+    }
+    .leaflet-popup-content {
+      margin: 12px 14px;
+      font-family: 'Noto Sans Thai', 'Inter', sans-serif;
+    }
+    .leaflet-container {
+      background: #0b1120;
+      font-family: 'Noto Sans Thai', 'Inter', sans-serif;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-emerald-500/30 selection:text-emerald-200 overflow-x-hidden">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ========================================================================= -->
+  <!-- LOGIN SCREEN GATE (OVERLAY)                                               -->
+  <!-- ========================================================================= -->
+  <div id="login-overlay" class="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-950/95 backdrop-blur-xl p-4">
+    <div class="w-full max-w-md rounded-3xl bg-slate-900/90 border border-slate-800 shadow-2xl shadow-black/70 overflow-hidden">
+      <!-- Header -->
+      <div class="px-6 pt-7 pb-5 text-center border-b border-slate-800/80 bg-gradient-to-b from-emerald-500/10 to-transparent">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shadow-lg shadow-emerald-950/60 border border-emerald-400/30 mb-4">
+          <i data-lucide="shield-check" class="w-7 h-7 text-white"></i>
+        </div>
+        <h1 class="text-xl font-bold tracking-tight text-white">Forest Dust Monitor</h1>
+        <p class="text-xs text-slate-400 mt-1">ระบบติดตามคุณภาพอากาศในป่า — ยืนยันตัวตนก่อนเข้าใช้งาน</p>
+      </div>
+
+      <!-- Form -->
+      <form id="login-form" onsubmit="handleLoginSubmit(event)" class="p-6 space-y-4">
+        <!-- Username -->
+        <div>
+          <label for="login-user" class="block text-xs font-medium text-slate-300 mb-1.5">
+            ชื่อผู้ใช้ (Username)
+          </label>
+          <div class="relative">
+            <i data-lucide="user" class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input
+              id="login-user"
+              type="text"
+              required
+              autocomplete="username"
+              placeholder="กรอกชื่อผู้ใช้"
+              class="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/40 transition"
+            />
+          </div>
+        </div>
+
+        <!-- Password -->
+        <div>
+          <label for="login-pass" class="block text-xs font-medium text-slate-300 mb-1.5">
+            รหัสผ่าน (Password)
+          </label>
+          <div class="relative">
+            <i data-lucide="lock" class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input
+              id="login-pass"
+              type="password"
+              required
+              autocomplete="current-password"
+              placeholder="กรอกรหัสผ่าน"
+              class="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/40 transition"
+            />
+            <button
+              type="button"
+              onclick="togglePassVisibility()"
+              class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition"
+              title="แสดง/ซ่อนรหัสผ่าน"
+            >
+              <i id="login-pass-eye" data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Remember Me Checkbox -->
+        <div class="flex items-center justify-between pt-0.5">
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input
+              id="login-remember"
+              type="checkbox"
+              class="w-4 h-4 rounded border-slate-600 bg-slate-950 text-emerald-500 focus:ring-emerald-500/40 focus:ring-offset-0"
+            />
+            <span class="text-xs text-slate-300">จดจำการเข้าสู่ระบบ</span>
+          </label>
+          <span class="text-[11px] text-slate-500">ตรวจสอบผ่าน Apps Script</span>
+        </div>
+
+        <!-- Error Message Box -->
+        <div id="login-error" class="hidden rounded-xl bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 text-xs text-rose-300 flex items-start gap-2">
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5 text-rose-400"></i>
+          <span id="login-error-text">ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง</span>
+        </div>
+
+        <!-- Submit Button -->
+        <button
+          id="login-submit-btn"
+          type="submit"
+          class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white text-sm font-semibold shadow-lg shadow-emerald-950/50 transition flex items-center justify-center gap-2"
+        >
+          <i data-lucide="log-in" class="w-4 h-4"></i>
+          <span id="login-submit-text">เข้าสู่ระบบ</span>
+        </button>
+
+        <!-- Divider -->
+        <div class="relative flex items-center py-1">
+          <div class="flex-grow border-t border-slate-800"></div>
+          <span class="flex-shrink mx-3 text-[11px] text-slate-500">หรือ</span>
+          <div class="flex-grow border-t border-slate-800"></div>
+        </div>
+
+        <!-- Demo Mode Button -->
+        <button
+          type="button"
+          onclick="enterDemoMode()"
+          class="w-full py-2.5 px-4 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-200 text-xs font-medium transition flex items-center justify-center gap-2 active:scale-[0.99]"
+        >
+          <i data-lucide="flask-conical" class="w-4 h-4 text-amber-400"></i>
+          <span>เข้าสู่โหมดข้อมูลตัวอย่าง (Demo Mode)</span>
+        </button>
+
+        <p class="text-[11px] text-center text-slate-500 pt-1 leading-relaxed">
+          ข้อมูลล็อกอินจะถูกตรวจสอบกับ Google Apps Script โดยตรง และไม่ฝังรหัสผ่านไว้ในไฟล์ HTML
+        </p>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MAIN DASHBOARD SHELL (Hidden until authenticated)                         -->
+  <!-- ========================================================================= -->
+  <div id="dashboard-shell" class="hidden min-h-screen flex flex-col">
+
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+      <div class="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+        <!-- Brand Title -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shadow-lg shadow-emerald-950/50 border border-emerald-400/25">
+            <i data-lucide="trees" class="w-5 h-5 text-white"></i>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">
+              Forest Dust Monitor
+            </h1>
+            <p class="text-[11px] sm:text-xs text-slate-400">
+              ระบบติดตามคุณภาพอากาศในป่า
+            </p>
+          </div>
+        </div>
+
+        <!-- Status & Action Buttons -->
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Connection Status Badge -->
+          <div id="status-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+            <span class="relative flex h-2 w-2">
+              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            </span>
+            <span id="status-text">เชื่อมต่อแล้ว (Auto 60s)</span>
+          </div>
+
+          <!-- Last Updated Time -->
+          <div class="hidden md:flex items-center gap-1.5 text-xs text-slate-400 bg-slate-900/80 px-3 py-1.5 rounded-lg border border-slate-800">
+            <i data-lucide="clock" class="w-3.5 h-3.5 text-slate-500"></i>
+            <span>อัปเดตล่าสุด: <span id="last-updated-time" class="text-slate-200 font-mono">--:--:--</span></span>
+          </div>
+
+          <!-- Manual Refresh Button -->
+          <button id="btn-refresh" onclick="manualRefresh()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-950/60 transition active:scale-95" title="รีเฟรชข้อมูล">
+            <i data-lucide="refresh-cw" id="refresh-icon" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">รีเฟรชข้อมูล</span>
+          </button>
+
+          <!-- Logout Button -->
+          <button onclick="logout()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition active:scale-95" title="ออกจากระบบและล้างรหัสผ่าน">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+            <span>ออกจากระบบ (Logout)</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-[1680px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-6">
+
+      <!-- 1. KPI Summary Cards Row (5 Cards) -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <!-- PM2.5 Average / Max -->
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800/80 p-4 shadow-lg flex flex-col justify-between">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-xs font-medium text-slate-400">ค่าเฉลี่ย PM2.5 (สูงสุด)</p>
+              <div class="mt-1.5 flex items-baseline gap-1.5">
+                <h2 id="kpi-avg-pm25" class="text-2xl sm:text-3xl font-bold text-white font-mono">--</h2>
+                <span class="text-xs font-mono text-rose-300" title="ค่าสูงสุด">(Max <span id="kpi-max-pm25">--</span>)</span>
+              </div>
+            </div>
+            <div class="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+              <i data-lucide="wind" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-slate-800/70 flex items-center justify-between text-[11px]">
+            <span class="text-slate-400 truncate max-w-[110px]" id="kpi-max-node">จุดสูงสุด: --</span>
+            <span id="kpi-pm25-badge" class="px-2 py-0.5 rounded-full font-medium border bg-emerald-500/15 text-emerald-300 border-emerald-500/30">--</span>
+          </div>
+        </div>
+
+        <!-- PM1.0 Average -->
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800/80 p-4 shadow-lg flex flex-col justify-between">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-xs font-medium text-slate-400">ค่าเฉลี่ย PM1.0</p>
+              <div class="mt-1.5 flex items-baseline gap-1.5">
+                <h2 id="kpi-avg-pm1" class="text-2xl sm:text-3xl font-bold text-sky-300 font-mono">--</h2>
+                <span class="text-[11px] text-slate-400">µg/m³</span>
+              </div>
+            </div>
+            <div class="w-9 h-9 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <p class="mt-3 pt-2.5 border-t border-slate-800/70 text-[11px] text-slate-400">
+            อนุภาคฝุ่นขนาดเล็กพิเศษ (≤ 1 µm)
+          </p>
+        </div>
+
+        <!-- PM10 Average -->
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800/80 p-4 shadow-lg flex flex-col justify-between">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-xs font-medium text-slate-400">ค่าเฉลี่ย PM10</p>
+              <div class="mt-1.5 flex items-baseline gap-1.5">
+                <h2 id="kpi-avg-pm10" class="text-2xl sm:text-3xl font-bold text-purple-300 font-mono">--</h2>
+                <span class="text-[11px] text-slate-400">µg/m³</span>
+              </div>
+            </div>
+            <div class="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
+              <i data-lucide="cloud-fog" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <p class="mt-3 pt-2.5 border-t border-slate-800/70 text-[11px] text-slate-400">
+            อนุภาคฝุ่นหยาบ (≤ 10 µm)
+          </p>
+        </div>
+
+        <!-- Average Temperature -->
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800/80 p-4 shadow-lg flex flex-col justify-between">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-xs font-medium text-slate-400">อุณหภูมิเฉลี่ย</p>
+              <div class="mt-1.5 flex items-baseline gap-1">
+                <h2 id="kpi-avg-temp" class="text-2xl sm:text-3xl font-bold text-amber-300 font-mono">--</h2>
+                <span class="text-sm font-medium text-slate-400">°C</span>
+              </div>
+            </div>
+            <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
+              <i data-lucide="thermometer" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <p class="mt-3 pt-2.5 border-t border-slate-800/70 text-[11px] text-slate-400">
+            เฉลี่ยจาก <span id="kpi-node-count-temp" class="font-mono text-slate-200">0</span> โหนดที่เลือก
+          </p>
+        </div>
+
+        <!-- Average Humidity -->
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800/80 p-4 shadow-lg flex flex-col justify-between sm:col-span-2 lg:col-span-1">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-xs font-medium text-slate-400">ความชื้นเฉลี่ย</p>
+              <div class="mt-1.5 flex items-baseline gap-1">
+                <h2 id="kpi-avg-hum" class="text-2xl sm:text-3xl font-bold text-cyan-300 font-mono">--</h2>
+                <span class="text-sm font-medium text-slate-400">%</span>
+              </div>
+            </div>
+            <div class="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
+              <i data-lucide="droplets" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <p class="mt-3 pt-2.5 border-t border-slate-800/70 text-[11px] text-slate-400">
+            ความชื้นสัมพัทธ์ในบรรยากาศ
+          </p>
+        </div>
+      </section>
+
+      <!-- 2. Shared Node Filter Bar -->
+      <section class="rounded-2xl bg-slate-900/80 border border-slate-800/80 p-4 shadow-lg flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h2 class="text-sm font-semibold text-white">ตัวกรองโหนดอัตโนมัติ (Shared Node Filter)</h2>
+            <p class="text-[11px] text-slate-400">ค้นพบโหนดอัตโนมัติจากชีต (<span id="total-node-badge" class="font-mono text-emerald-300">0</span> โหนด) — คลิกเพื่อเปิด/ปิดทุกกราฟและแผนที่พร้อมกัน</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="node-filter-chips" class="flex flex-wrap items-center gap-1.5">
+            <!-- Populated dynamically by JS -->
+          </div>
+          <button onclick="selectAllNodesFilter()" class="text-[11px] font-medium px-3 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            แสดงทั้งหมด
+          </button>
+        </div>
+      </section>
+
+      <!-- 3. Interactive GPS Map Section (Leaflet.js) -->
+      <section id="map-section" class="rounded-2xl bg-slate-900/80 border border-slate-800/80 overflow-hidden shadow-lg">
+        <div class="p-4 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <i data-lucide="map-pin" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold text-white">แผนที่ปักหมุดพิกัด GPS ทุกโหนด</h2>
+              <p class="text-[11px] text-slate-400">ศูนย์กลางเชียงใหม่ (18.7883, 98.9853) — ปักหมุดอัตโนมัติจากค่า Lat / Lng ล่าสุด</p>
+            </div>
+          </div>
+          <button onclick="fitMapBounds()" class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> ซูมดูทุกโหนด (Auto-fit)
+          </button>
+        </div>
+
+        <div class="relative h-[400px] sm:h-[440px]">
+          <div id="map" class="w-full h-full z-10"></div>
+
+          <!-- Color-Coded PM2.5 Legend -->
+          <div class="absolute bottom-3 left-3 z-[400] bg-slate-950/90 backdrop-blur-md border border-slate-800 rounded-xl p-2.5 text-[11px] shadow-xl">
+            <p class="text-slate-300 font-semibold mb-1.5">สีหมุดตามระดับค่า PM2.5 (µg/m³)</p>
+            <div class="grid grid-cols-2 gap-x-3 gap-y-1">
+              <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span><span>≤ 25 ดี</span></div>
+              <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-yellow-400"></span><span>26–37 ปานกลาง</span></div>
+              <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span><span>38–50 เริ่มมีผลฯ</span></div>
+              <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span><span>&gt; 50 อันตราย</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Five Separate Time-Series Line Charts -->
+      <section class="space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Chart 1: PM2.5 (Full Width on lg) -->
+          <div class="lg:col-span-2 rounded-2xl bg-slate-900/80 border border-slate-800/80 p-4 shadow-lg flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                <h3 class="text-sm font-semibold text-white">1. กราฟ PM2.5 (µg/m³)</h3>
+              </div>
+              <span class="text-[11px] text-slate-400">แสดงทุกโหนดพร้อมกัน</span>
+            </div>
+            <div class="relative h-[280px] sm:h-[310px]">
+              <canvas id="chart-pm25"></canvas>
+            </div>
+          </div>
+
+          <!-- Chart 2: PM1.0 -->
+          <div class="rounded-2xl bg-slate-900/80 border border-slate-800/80 p-4 shadow-lg flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+                <h3 class="text-sm font-semibold text-white">2. กราฟ PM1.0 (µg/m³)</h3>
+              </div>
+              <span class="text-[11px] text-slate-400">แสดงทุกโหนดพร้อมกัน</span>
+            </div>
+            <div class="relative h-[260px]">
+              <canvas id="chart-pm1_0"></canvas>
+            </div>
+          </div>
+
+          <!-- Chart 3: PM10 -->
+          <div class="rounded-2xl bg-slate-900/80 border border-slate-800/80 p-4 shadow-lg flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
+                <h3 class="text-sm font-semibold text-white">3. กราฟ PM10 (µg/m³)</h3>
+              </div>
+              <span class="text-[11px] text-slate-400">แสดงทุกโหนดพร้อมกัน</span>
+            </div>
+            <div class="relative h-[260px]">
+              <canvas id="chart-pm10"></canvas>
+            </div>
+          </div>
+
+          <!-- Chart 4: Temperature -->
+          <div class="rounded-2xl bg-slate-900/80 border border-slate-800/80 p-4 shadow-lg flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                <h3 class="text-sm font-semibold text-white">4. กราฟอุณหภูมิ — Temperature (°C)</h3>
+              </div>
+              <span class="text-[11px] text-slate-400">แสดงทุกโหนดพร้อมกัน</span>
+            </div>
+            <div class="relative h-[260px]">
+              <canvas id="chart-temp"></canvas>
+            </div>
+          </div>
+
+          <!-- Chart 5: Humidity -->
+          <div class="rounded-2xl bg-slate-900/80 border border-slate-800/80 p-4 shadow-lg flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+                <h3 class="text-sm font-semibold text-white">5. กราฟความชื้น — Humidity (%)</h3>
+              </div>
+              <span class="text-[11px] text-slate-400">แสดงทุกโหนดพร้อมกัน</span>
+            </div>
+            <div class="relative h-[260px]">
+              <canvas id="chart-hum"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Latest Readings Summary Table -->
+      <section class="rounded-2xl bg-slate-900/80 border border-slate-800/80 shadow-lg overflow-hidden">
+        <div class="p-4 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <i data-lucide="table-2" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold text-white">ตารางสรุปค่าล่าสุดของทุกโหนด (Latest Readings)</h2>
+              <p class="text-[11px] text-slate-400">แสดงแถวข้อมูลล่าสุดของแต่ละ Node_ID พร้อมสถานะ PM2.5</p>
+            </div>
+          </div>
+          <div class="relative">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="table-search" type="text" oninput="renderTable()" placeholder="ค้นหา Node_ID..." class="pl-8 pr-3 py-1.5 rounded-lg text-xs bg-slate-950 border border-slate-800 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500/60 w-48" />
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 bg-slate-950/60 text-[11px] uppercase tracking-wider text-slate-400">
+                <th class="py-3 px-4 font-semibold">Node_ID</th>
+                <th class="py-3 px-4 font-semibold">สถานะ</th>
+                <th class="py-3 px-4 font-semibold text-right">PM2.5 (µg/m³)</th>
+                <th class="py-3 px-4 font-semibold text-right">PM1.0</th>
+                <th class="py-3 px-4 font-semibold text-right">PM10</th>
+                <th class="py-3 px-4 font-semibold text-right">Temperature (°C)</th>
+                <th class="py-3 px-4 font-semibold text-right">Humidity (%)</th>
+                <th class="py-3 px-4 font-semibold">พิกัด GPS (Lat, Lng)</th>
+                <th class="py-3 px-4 font-semibold text-right">เวลาที่อัปเดต</th>
+                <th class="py-3 px-4 font-semibold text-center">แผนที่</th>
+              </tr>
+            </thead>
+            <tbody id="node-table-body" class="divide-y divide-slate-800/60 text-xs">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 0. ตั้งค่าลิงก์ Google Apps Script Web App URL ที่นี่ (วางลิงก์เพียงจุดเดียว)
+    // =========================================================================
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwbxOwXHcfRdNN4XFCA3I7vyYX3SBzC4W-T45D5LtTYijQvMvTfsol0JtQ0tMZn39UE/exec";
+
+    // =========================================================================
+    // 1. Constants & Application State
+    // =========================================================================
+    const NODE_PALETTE = [
+      '#10b981', // Emerald
+      '#38bdf8', // Sky
+      '#f59e0b', // Amber
+      '#f43f5e', // Rose
+      '#a855f7', // Purple
+      '#06b6d4', // Cyan
+      '#fb923c', // Orange
+      '#84cc16', // Lime
+      '#ec4899', // Pink
+      '#6366f1', // Indigo
+    ];
+
+    const STORAGE_KEYS = {
+      USER: 'fdm_auth_user',
+      PASS: 'fdm_auth_pass',
+      MODE: 'fdm_auth_mode', // 'live' or 'demo'
+    };
+
+    const AUTO_REFRESH_MS = 60000; // 60 seconds
+
+    const APP_STATE = {
+      username: '',
+      password: '',
+      mode: '', // 'live' | 'demo'
+      allRecords: [],
+      latestByNode: [],
+      visibleNodes: new Set(),
+      userToggledOff: new Set(),
+      refreshTimer: null,
+    };
+
+    let mapInstance = null;
+    let mapMarkers = {};
+    let charts = {};
+    function togglePassVisibility() {
+      const input = document.getElementById('login-pass');
+      const eye = document.getElementById('login-pass-eye');
+      if (input.type === 'password') {
+        input.type = 'text';
+        eye.setAttribute('data-lucide', 'eye-off');
+      } else {
+        input.type = 'password';
+        eye.setAttribute('data-lucide', 'eye');
+      }
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 3. Authentication & Session Gate (Username + Password)
+    // =========================================================================
+    function buildAuthenticatedUrl(username, password) {
+      const sep = SCRIPT_URL.includes('?') ? '&' : '?';
+      return `${SCRIPT_URL}${sep}user=${encodeURIComponent(username)}&pass=${encodeURIComponent(password)}`;
+    }
+
+    function clearAllAuthStorage() {
+      Object.values(STORAGE_KEYS).forEach(k => {
+        localStorage.removeItem(k);
+        sessionStorage.removeItem(k);
+      });
+    }
+
+    async function fetchAndValidateData(username, password) {
+      if (!SCRIPT_URL || SCRIPT_URL.includes('วางลิงก์')) {
+        throw new Error('กรุณาวางลิงก์ Google Apps Script ที่ตัวแปร SCRIPT_URL ในโค้ดก่อนใช้งานจริง (หรือกด Demo Mode เพื่อทดสอบ)');
+      }
+
+      const fullUrl = buildAuthenticatedUrl(username, password);
+      const res = await fetch(fullUrl);
+      if (!res.ok) throw new Error(`HTTP Error ${res.status}`);
+
+      const text = await res.text();
+      let parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        throw new Error('ข้อมูลที่ตอบกลับไม่ใช่ JSON (ตรวจสอบ URL ของ Apps Script Web App)');
+      }
+
+      // Handle explicit auth errors returned as JSON objects
+      if (!Array.isArray(parsed)) {
+        if (parsed && (parsed.error || parsed.status === 'error' || parsed.status === 'unauthorized')) {
+          throw new Error(parsed.error || parsed.message || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+        }
+        if (Array.isArray(parsed.data)) return parsed.data;
+        if (Array.isArray(parsed.rows)) return parsed.rows;
+        throw new Error('รูปแบบข้อมูลไม่ถูกต้อง (ต้องเป็น JSON Array)');
+      }
+
+      return parsed;
+    }
+
+    async function handleLoginSubmit(event) {
+      event.preventDefault();
+      const userInput = document.getElementById('login-user').value.trim();
+      const passInput = document.getElementById('login-pass').value;
+      const remember = document.getElementById('login-remember').checked;
+      const errorBox = document.getElementById('login-error');
+      const errorText = document.getElementById('login-error-text');
+      const submitBtn = document.getElementById('login-submit-btn');
+      const submitText = document.getElementById('login-submit-text');
+
+      errorBox.classList.add('hidden');
+      submitBtn.disabled = true;
+      submitBtn.classList.add('opacity-75', 'cursor-not-allowed');
+      submitText.textContent = 'กำลังตรวจสอบสิทธิ์...';
+
+      try {
+        const rawRows = await fetchAndValidateData(userInput, passInput);
+
+        clearAllAuthStorage();
+        const store = remember ? localStorage : sessionStorage;
+        store.setItem(STORAGE_KEYS.USER, userInput);
+        store.setItem(STORAGE_KEYS.PASS, passInput);
+        store.setItem(STORAGE_KEYS.MODE, 'live');
+
+        APP_STATE.username = userInput;
+        APP_STATE.password = passInput;
+        APP_STATE.mode = 'live';
+        APP_STATE.allRecords = rawRows.map(normalizeRecord);
+
+        unlockDashboard();
+        showToast(`ยินดีต้อนรับ ${userInput} (${APP_STATE.allRecords.length} แถวข้อมูล)`, 'success');
+      } catch (err) {
+        errorText.textContent = err.message || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง';
+        errorBox.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('opacity-75', 'cursor-not-allowed');
+        submitText.textContent = 'เข้าสู่ระบบ';
+      }
+    }
+
+    function enterDemoMode() {
+      clearAllAuthStorage();
+      sessionStorage.setItem(STORAGE_KEYS.MODE, 'demo');
+
+      APP_STATE.mode = 'demo';
+      APP_STATE.username = 'demo';
+      APP_STATE.password = '';
+      APP_STATE.allRecords = generateSampleRecords();
+
+      unlockDashboard();
+      showToast('เข้าสู่โหมดข้อมูลตัวอย่าง (Demo Mode)', 'info');
+    }
+
+    function unlockDashboard() {
+      document.getElementById('login-overlay').classList.add('hidden');
+      document.getElementById('dashboard-shell').classList.remove('hidden');
+
+      updateStatusBadge(APP_STATE.mode === 'live');
+      if (!mapInstance) initMap();
+      setTimeout(() => mapInstance.invalidateSize(), 150);
+
+      syncNodesAndRenderAll(true);
+      document.getElementById('last-updated-time').textContent = formatTimeTH(new Date());
+      setupAutoRefresh();
+      lucide.createIcons();
+    }
+
+    function logout() {
+      if (APP_STATE.refreshTimer) clearInterval(APP_STATE.refreshTimer);
+      clearAllAuthStorage();
+
+      APP_STATE.username = '';
+      APP_STATE.password = '';
+      APP_STATE.mode = '';
+      APP_STATE.allRecords = [];
+      APP_STATE.latestByNode = [];
+      APP_STATE.visibleNodes.clear();
+      APP_STATE.userToggledOff.clear();
+
+      document.getElementById('login-pass').value = '';
+      document.getElementById('login-error').classList.add('hidden');
+      document.getElementById('dashboard-shell').classList.add('hidden');
+      document.getElementById('login-overlay').classList.remove('hidden');
+      showToast('ออกจากระบบเรียบร้อยแล้ว', 'info');
+    }
+
+    function getNodeColor(index) {
+      return NODE_PALETTE[index % NODE_PALETTE.length];
+    }
+
+    function formatTimeTH(dateInput) {
+      const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+      if (isNaN(d.getTime())) return String(dateInput || '--:--:--');
+      return d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function formatShortTime(dateInput) {
+      const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+      if (isNaN(d.getTime())) return String(dateInput || '');
+      return d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const styles = {
+        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/40 text-rose-200',
+        info: 'bg-slate-900/95 border-slate-700 text-slate-200',
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-300 ${styles[type] || styles.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function getPM25Style(pm25) {
+      const v = Number(pm25 || 0);
+      if (v <= 25) {
+        return {
+          label: 'ดี',
+          hex: '#10b981',
+          badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        };
+      }
+      if (v <= 37) {
+        return {
+          label: 'ปานกลาง',
+          hex: '#facc15',
+          badge: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30',
+        };
+      }
+      if (v <= 50) {
+        return {
+          label: 'เริ่มมีผลฯ',
+          hex: '#f97316',
+          badge: 'bg-orange-500/15 text-orange-300 border-orange-500/30',
+        };
+      }
+      return {
+        label: 'อันตราย',
+        hex: '#f43f5e',
+        badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+      };
+    }
+
+    function updateStatusBadge(isLive) {
+      const badge = document.getElementById('status-badge');
+      const text = document.getElementById('status-text');
+      if (isLive) {
+        badge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/25';
+        badge.querySelector('span.relative').innerHTML = `
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+        `;
+        text.textContent = 'เชื่อมต่อแล้ว (Auto 60s)';
+      } else {
+        badge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-300 border border-amber-500/25';
+        badge.querySelector('span.relative').innerHTML = `
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+        `;
+        text.textContent = 'Demo Mode (ข้อมูลตัวอย่าง)';
+      }
+    }
+
+    function setupAutoRefresh() {
+      if (APP_STATE.refreshTimer) clearInterval(APP_STATE.refreshTimer);
+      if (APP_STATE.mode === 'live') {
+        APP_STATE.refreshTimer = setInterval(() => refreshData(false), AUTO_REFRESH_MS);
+      }
+    }
+
+    async function refreshData(isManual = false) {
+      const icon = document.getElementById('refresh-icon');
+      icon.classList.add('animate-spin');
+
+      try {
+        if (APP_STATE.mode === 'live' && APP_STATE.username && APP_STATE.password) {
+          const rawRows = await fetchAndValidateData(APP_STATE.username, APP_STATE.password);
+          APP_STATE.allRecords = rawRows.map(normalizeRecord);
+          syncNodesAndRenderAll(false);
+          if (isManual) showToast(`อัปเดตข้อมูลล่าสุดแล้ว (${APP_STATE.allRecords.length} แถว)`, 'success');
+        } else {
+          APP_STATE.allRecords = generateSampleRecords();
+          syncNodesAndRenderAll(false);
+          if (isManual) showToast('รีเฟรชข้อมูลตัวอย่างเรียบร้อยแล้ว', 'info');
+        }
+        document.getElementById('last-updated-time').textContent = formatTimeTH(new Date());
+      } catch (err) {
+        showToast(`อัปเดตข้อมูลไม่สำเร็จ: ${err.message}`, 'error');
+      } finally {
+        setTimeout(() => icon.classList.remove('animate-spin'), 400);
+      }
+    }
+
+    function manualRefresh() {
+      refreshData(true);
+    }
+
+    // =========================================================================
+    // 4. Built-in Sample Data (Demo Mode)
+    // =========================================================================
+    function generateSampleRecords() {
+      const sampleNodes = [
+        { id: 'NODE_01', lat: 18.73300, lng: 98.95612, basePm: 21, baseTemp: 26.2, baseHum: 64 },
+        { id: 'NODE_02', lat: 18.78830, lng: 98.98530, basePm: 34, baseTemp: 27.6, baseHum: 56 },
+        { id: 'NODE_03', lat: 18.80480, lng: 98.92150, basePm: 44, baseTemp: 23.8, baseHum: 73 },
+        { id: 'NODE_04', lat: 18.82120, lng: 99.01240, basePm: 55, baseTemp: 28.4, baseHum: 52 },
+      ];
+
+      const records = [];
+      const now = Date.now();
+      const steps = 12;
+
+      for (let i = steps - 1; i >= 0; i--) {
+        const ts = new Date(now - i * 10 * 60 * 1000);
+        sampleNodes.forEach((node, idx) => {
+          const wave = Math.sin((i + idx * 1.3) * 0.6) * 5;
+          const pm2_5 = Math.max(8, Math.round(node.basePm + wave + (Math.random() * 2 - 1)));
+          const pm1_0 = Math.max(4, Math.round(pm2_5 * 0.62));
+          const pm10  = Math.max(pm2_5 + 5, Math.round(pm2_5 * 1.32));
+          const temp  = Number((node.baseTemp + Math.cos(i * 0.5 + idx) * 1.2).toFixed(1));
+          const hum   = Math.min(98, Math.max(30, Number((node.baseHum - Math.cos(i * 0.5 + idx) * 3.2).toFixed(1))));
+
+          records.push({
+            timestamp: ts,
+            node_id: node.id,
+            lat: node.lat,
+            lng: node.lng,
+            pm1_0,
+            pm2_5,
+            pm10,
+            temp,
+            hum,
+          });
+        });
+      }
+      return records;
+    }
+
+    // =========================================================================
+    // 5. Record Normalization & Automatic Node Discovery
+    // =========================================================================
+    function normalizeRecord(raw) {
+      const lowerMap = {};
+      Object.keys(raw).forEach(k => {
+        lowerMap[k.toLowerCase().replace(/[\s_\.]/g, '')] = raw[k];
+      });
+      const pick = (...keys) => {
+        for (const k of keys) {
+          const val = lowerMap[k.toLowerCase().replace(/[\s_\.]/g, '')];
+          if (val !== undefined && val !== null && String(val).trim() !== '') return val;
+        }
+        return null;
+      };
+
+      const rawTs = pick('timestamp', 'time', 'date', 'datetime');
+      const ts = rawTs ? new Date(rawTs) : new Date();
+      const nodeId = String(pick('node_id', 'nodeid', 'device', 'deviceid', 'id') || 'UNKNOWN').trim();
+
+      return {
+        timestamp: isNaN(ts.getTime()) ? new Date() : ts,
+        node_id: nodeId,
+        lat: Number(pick('lat', 'latitude') ?? 0),
+        lng: Number(pick('lng', 'lon', 'longitude') ?? 0),
+        pm1_0: Number(pick('pm1.0', 'pm1_0', 'pm1') ?? 0),
+        pm2_5: Number(pick('pm2.5', 'pm2_5', 'pm25') ?? 0),
+        pm10: Number(pick('pm10') ?? 0),
+        hum: Number(pick('humidity', 'hum') ?? 0),
+        temp: Number(pick('temperature', 'temp') ?? 0),
+      };
+    }
+
+    function getFilteredLatestNodes() {
+      return APP_STATE.latestByNode.filter(n => APP_STATE.visibleNodes.has(n.node_id));
+    }
+
+    function syncNodesAndRenderAll(fitBounds = false) {
+      const map = new Map();
+      APP_STATE.allRecords.forEach(r => {
+        const prev = map.get(r.node_id);
+        if (!prev || r.timestamp >= prev.timestamp) map.set(r.node_id, r);
+      });
+      APP_STATE.latestByNode = Array.from(map.values()).sort((a, b) => a.node_id.localeCompare(b.node_id));
+
+      // Auto-discover any new Node_ID unless user manually hid it
+      APP_STATE.latestByNode.forEach(n => {
+        if (!APP_STATE.userToggledOff.has(n.node_id)) {
+          APP_STATE.visibleNodes.add(n.node_id);
+        }
+      });
+
+      document.getElementById('total-node-badge').textContent = APP_STATE.latestByNode.length;
+
+      renderNodeFilterChips();
+      renderKPIs();
+      renderMapMarkers(fitBounds);
+      renderAll5Charts();
+      renderTable();
+    }
+
+    // =========================================================================
+    // 6. Render 5 KPI Summary Cards
+    // =========================================================================
+    function renderKPIs() {
+      const list = getFilteredLatestNodes();
+      document.getElementById('kpi-node-count-temp').textContent = list.length;
+
+      if (!list.length) {
+        ['kpi-avg-pm25', 'kpi-max-pm25', 'kpi-avg-pm1', 'kpi-avg-pm10', 'kpi-avg-temp', 'kpi-avg-hum'].forEach(id => {
+          document.getElementById(id).textContent = '--';
+        });
+        document.getElementById('kpi-max-node').textContent = 'จุดสูงสุด: --';
+        return;
+      }
+
+      const avg = key => list.reduce((s, n) => s + Number(n[key] || 0), 0) / list.length;
+      const avgPm25 = avg('pm2_5');
+      const style = getPM25Style(avgPm25);
+
+      document.getElementById('kpi-avg-pm25').textContent = avgPm25.toFixed(1);
+      const badge = document.getElementById('kpi-pm25-badge');
+      badge.textContent = style.label;
+      badge.className = `px-2 py-0.5 rounded-full font-medium border ${style.badge}`;
+
+      const maxNode = list.reduce((max, n) => (n.pm2_5 > max.pm2_5 ? n : max), list[0]);
+      document.getElementById('kpi-max-pm25').textContent = maxNode.pm2_5;
+      document.getElementById('kpi-max-node').textContent = `จุดสูงสุด: ${maxNode.node_id}`;
+
+      document.getElementById('kpi-avg-pm1').textContent = avg('pm1_0').toFixed(1);
+      document.getElementById('kpi-avg-pm10').textContent = avg('pm10').toFixed(1);
+      document.getElementById('kpi-avg-temp').textContent = avg('temp').toFixed(1);
+      document.getElementById('kpi-avg-hum').textContent = avg('hum').toFixed(1);
+    }
+
+    // =========================================================================
+    // 7. Shared Node Filter Pills Bar
+    // =========================================================================
+    function renderNodeFilterChips() {
+      const container = document.getElementById('node-filter-chips');
+      container.innerHTML = APP_STATE.latestByNode.map((n, idx) => {
+        const color = getNodeColor(idx);
+        const active = APP_STATE.visibleNodes.has(n.node_id);
+        return `
+          <button
+            onclick="toggleNodeFilter('${n.node_id}')"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium border transition ${
+              active
+                ? 'bg-slate-800 text-white border-slate-600 shadow-sm'
+                : 'bg-slate-950/60 text-slate-500 border-slate-800 opacity-60 hover:opacity-100'
+            }"
+          >
+            <span class="w-2 h-2 rounded-full" style="background:${active ? color : '#475569'}"></span>
+            ${n.node_id}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function toggleNodeFilter(nodeId) {
+      if (APP_STATE.visibleNodes.has(nodeId)) {
+        APP_STATE.visibleNodes.delete(nodeId);
+        APP_STATE.userToggledOff.add(nodeId);
+      } else {
+        APP_STATE.visibleNodes.add(nodeId);
+        APP_STATE.userToggledOff.delete(nodeId);
+      }
+      renderNodeFilterChips();
+      renderKPIs();
+      renderMapMarkers(false);
+      renderAll5Charts();
+      renderTable();
+    }
+
+    function selectAllNodesFilter() {
+      APP_STATE.userToggledOff.clear();
+      APP_STATE.latestByNode.forEach(n => APP_STATE.visibleNodes.add(n.node_id));
+      renderNodeFilterChips();
+      renderKPIs();
+      renderMapMarkers(true);
+      renderAll5Charts();
+      renderTable();
+    }
+
+    // =========================================================================
+    // 8. Interactive GPS Map (Leaflet.js)
+    // =========================================================================
+    function initMap() {
+      mapInstance = L.map('map', {
+        center: [18.7883, 98.9853],
+        zoom: 12,
+      });
+
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 19,
+      }).addTo(mapInstance);
+    }
+
+    function renderMapMarkers(fitBounds = false) {
+      if (!mapInstance) initMap();
+      Object.values(mapMarkers).forEach(m => mapInstance.removeLayer(m));
+      mapMarkers = {};
+
+      const visibleList = getFilteredLatestNodes().filter(n => !isNaN(n.lat) && !isNaN(n.lng) && n.lat !== 0 && n.lng !== 0);
+
+      visibleList.forEach(n => {
+        const st = getPM25Style(n.pm2_5);
+        const marker = L.circleMarker([n.lat, n.lng], {
+          radius: 11,
+          fillColor: st.hex,
+          color: '#0f172a',
+          weight: 2.5,
+          opacity: 1,
+          fillOpacity: 0.92,
+        }).addTo(mapInstance);
+
+        const popup = `
+          <div class="min-w-[220px] text-xs">
+            <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-700/80">
+              <div class="font-bold font-mono text-sm text-white">${n.node_id}</div>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-medium border shrink-0 ${st.badge}">${st.label}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-y-1.5 gap-x-3 text-slate-300">
+              <div>PM2.5: <strong class="font-mono text-white">${n.pm2_5}</strong> µg/m³</div>
+              <div>PM1.0: <strong class="font-mono text-white">${n.pm1_0}</strong> µg/m³</div>
+              <div>PM10: <strong class="font-mono text-white">${n.pm10}</strong> µg/m³</div>
+              <div>อุณหภูมิ: <strong class="font-mono text-amber-300">${n.temp}°C</strong></div>
+              <div class="col-span-2">ความชื้น: <strong class="font-mono text-cyan-300">${n.hum}%</strong></div>
+            </div>
+            <div class="mt-2 pt-2 border-t border-slate-700/80 text-[10px] text-slate-400 font-mono space-y-0.5">
+              <div>GPS: ${n.lat.toFixed(5)}, ${n.lng.toFixed(5)}</div>
+              <div>อัปเดตล่าสุด: ${formatTimeTH(n.timestamp)}</div>
+            </div>
+          </div>
+        `;
+        marker.bindPopup(popup);
+        marker.bindTooltip(`${n.node_id} • PM2.5: ${n.pm2_5}`, { direction: 'top', offset: [0, -8] });
+        mapMarkers[n.node_id] = marker;
+      });
+
+      if (fitBounds && visibleList.length > 0) fitMapBounds();
+    }
+
+    function fitMapBounds() {
+      const visibleList = getFilteredLatestNodes().filter(n => !isNaN(n.lat) && !isNaN(n.lng) && n.lat !== 0 && n.lng !== 0);
+      if (!mapInstance || !visibleList.length) return;
+      const bounds = L.latLngBounds(visibleList.map(n => [n.lat, n.lng]));
+      mapInstance.fitBounds(bounds.pad(0.25), { maxZoom: 14 });
+    }
+
+    function focusNodeOnMap(nodeId) {
+      const n = APP_STATE.latestByNode.find(item => item.node_id === nodeId);
+      const m = mapMarkers[nodeId];
+      if (n && m && mapInstance) {
+        document.getElementById('map-section').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => {
+          mapInstance.setView([n.lat, n.lng], 14, { animate: true });
+          m.openPopup();
+        }, 250);
+      }
+    }
+
+    // =========================================================================
+    // 9. Five Separate Time-Series Line Charts (Chart.js)
+    // =========================================================================
+    function renderAll5Charts() {
+      const configs = [
+        { key: 'pm2_5', canvasId: 'chart-pm25',  yLabel: 'PM2.5 (µg/m³)',    beginAtZero: true },
+        { key: 'pm1_0', canvasId: 'chart-pm1_0', yLabel: 'PM1.0 (µg/m³)',    beginAtZero: true },
+        { key: 'pm10',  canvasId: 'chart-pm10',  yLabel: 'PM10 (µg/m³)',     beginAtZero: true },
+        { key: 'temp',  canvasId: 'chart-temp',  yLabel: 'Temperature (°C)', beginAtZero: false },
+        { key: 'hum',   canvasId: 'chart-hum',   yLabel: 'Humidity (%)',     beginAtZero: true },
+      ];
+
+      const tsSet = new Set();
+      APP_STATE.allRecords.forEach(r => tsSet.add(r.timestamp.getTime()));
+      const sortedTs = Array.from(tsSet).sort((a, b) => a - b);
+      const labels = sortedTs.map(t => formatShortTime(new Date(t)));
+
+      configs.forEach(cfg => {
+        const datasets = APP_STATE.latestByNode
+          .map((node, idx) => ({ node, color: getNodeColor(idx) }))
+          .filter(item => APP_STATE.visibleNodes.has(item.node.node_id))
+          .map(({ node, color }) => {
+            const byTime = new Map();
+            APP_STATE.allRecords
+              .filter(r => r.node_id === node.node_id)
+              .forEach(r => byTime.set(r.timestamp.getTime(), r[cfg.key]));
+
+            return {
+              label: node.node_id,
+              data: sortedTs.map(t => (byTime.has(t) ? byTime.get(t) : null)),
+              borderColor: color,
+              backgroundColor: color + '22',
+              borderWidth: 2,
+              pointRadius: 2.5,
+              pointHoverRadius: 5,
+              tension: 0.35,
+              spanGaps: true,
+            };
+          });
+
+        if (charts[cfg.canvasId]) {
+          charts[cfg.canvasId].data.labels = labels;
+          charts[cfg.canvasId].data.datasets = datasets;
+          charts[cfg.canvasId].update();
+          return;
+        }
+
+        const ctx = document.getElementById(cfg.canvasId).getContext('2d');
+        charts[cfg.canvasId] = new Chart(ctx, {
+          type: 'line',
+          data: { labels, datasets },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: {
+                  color: '#cbd5e1',
+                  usePointStyle: true,
+                  pointStyle: 'circle',
+                  boxWidth: 8,
+                  boxHeight: 8,
+                  padding: 12,
+                  font: { size: 11, family: 'Inter, Noto Sans Thai, sans-serif' },
+                }
+              },
+              tooltip: {
+                backgroundColor: 'rgba(15, 23, 42, 0.96)',
+                borderColor: 'rgba(51, 65, 85, 0.9)',
+                borderWidth: 1,
+                titleColor: '#f8fafc',
+                bodyColor: '#e2e8f0',
+                padding: 10,
+              }
+            },
+            scales: {
+              x: {
+                grid: { color: 'rgba(51, 65, 85, 0.25)' },
+                ticks: { color: '#94a3b8', font: { size: 10 } }
+              },
+              y: {
+                beginAtZero: cfg.beginAtZero,
+                grid: { color: 'rgba(51, 65, 85, 0.25)' },
+                ticks: { color: '#94a3b8', font: { size: 10 } },
+                title: { display: true, text: cfg.yLabel, color: '#94a3b8', font: { size: 11 } }
+              }
+            }
+          }
+        });
+      });
+    }
+
+    // =========================================================================
+    // 10. Latest Readings Summary Table
+    // =========================================================================
+    function renderTable() {
+      const tbody = document.getElementById('node-table-body');
+      const query = document.getElementById('table-search').value.trim().toLowerCase();
+
+      const rows = getFilteredLatestNodes().filter(n =>
+        n.node_id.toLowerCase().includes(query)
+      );
+
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="10" class="py-8 text-center text-slate-500">ไม่มีข้อมูลโหนดที่เลือกแสดง</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows.map(n => {
+        const st = getPM25Style(n.pm2_5);
+        return `
+          <tr class="hover:bg-slate-800/40 transition">
+            <td class="py-3 px-4 font-mono font-semibold text-white whitespace-nowrap">${n.node_id}</td>
+            <td class="py-3 px-4 whitespace-nowrap">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${st.badge}">
+                ${st.label}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-right font-mono font-bold text-white">${n.pm2_5}</td>
+            <td class="py-3 px-4 text-right font-mono text-slate-300">${n.pm1_0}</td>
+            <td class="py-3 px-4 text-right font-mono text-slate-300">${n.pm10}</td>
+            <td class="py-3 px-4 text-right font-mono text-amber-300">${n.temp}°C</td>
+            <td class="py-3 px-4 text-right font-mono text-cyan-300">${n.hum}%</td>
+            <td class="py-3 px-4 font-mono text-slate-400 whitespace-nowrap">${n.lat.toFixed(5)}, ${n.lng.toFixed(5)}</td>
+            <td class="py-3 px-4 text-right font-mono text-slate-400 whitespace-nowrap">${formatTimeTH(n.timestamp)}</td>
+            <td class="py-3 px-4 text-center whitespace-nowrap">
+              <button onclick="focusNodeOnMap('${n.node_id}')" title="โฟกัสบนแผนที่" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-emerald-500/20 text-slate-300 hover:text-emerald-300 border border-slate-700 transition text-[11px]">
+                <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> ดูหมุด
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 11. Initialize on Page Load (Restore sessionStorage if present)
+    // =========================================================================
+    // 11. Initialize on Page Load (Restore localStorage / sessionStorage)
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', async () => {
+      lucide.createIcons();
+
+      const savedMode = sessionStorage.getItem(STORAGE_KEYS.MODE) || localStorage.getItem(STORAGE_KEYS.MODE);
+      const savedUser = sessionStorage.getItem(STORAGE_KEYS.USER) || localStorage.getItem(STORAGE_KEYS.USER);
+      const savedPass = sessionStorage.getItem(STORAGE_KEYS.PASS) || localStorage.getItem(STORAGE_KEYS.PASS);
+
+      if (savedMode === 'demo') {
+        enterDemoMode();
+      } else if (savedMode === 'live' && savedUser && savedPass) {
+        document.getElementById('login-user').value = savedUser;
+        document.getElementById('login-pass').value = savedPass;
+        try {
+          const rawRows = await fetchAndValidateData(savedUser, savedPass);
+          APP_STATE.username = savedUser;
+          APP_STATE.password = savedPass;
+          APP_STATE.mode = 'live';
+          APP_STATE.allRecords = rawRows.map(normalizeRecord);
+          unlockDashboard();
+        } catch {
+          clearAllAuthStorage();
+          showToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง', 'error');
+        }
+      }
+    });
+  </script>
+</body>
+</html>
